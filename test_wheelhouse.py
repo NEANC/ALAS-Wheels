@@ -3,12 +3,16 @@ import base64
 import csv
 import hashlib
 import io
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
+import build
 import wheelhouse
 
 
@@ -144,3 +148,22 @@ class RuntimeTests(unittest.TestCase):
                 fetch.assert_not_called()
                 self.assertIn("cnocr==1.2.3.1+alas2", (folder / "requirements.txt").read_text())
                 self.assertIn(source.name, (folder / "sizes.csv").read_text())
+
+    @unittest.skipUnless(shutil.which("uv"), "requires uv")
+    @patch("wheelhouse.subprocess.run", partial(subprocess.run, capture_output=True))
+    def test_missing_transitive(self):
+        """同一空环境安装逻辑必须拒绝离线清单中漏掉的间接依赖。"""
+        with tempfile.TemporaryDirectory() as tmp, patch("wheelhouse.DIST", Path(tmp)):
+            folder = Path(tmp)
+            pins = folder / "requirements.txt"
+            for name, deps in (("consumer", ["support==1.0+alas2"]), ("support", [])):
+                _, files = build.metadata(name, "1.0", "offline test", deps)
+                files[name + ".py"] = b""
+                build.write_wheel(folder, name, "1.0", "any", files)
+                if name == "consumer":
+                    pins.write_text(wheelhouse.requirements(folder, {"consumer"}), encoding="utf8")
+                    with self.assertRaises(subprocess.CalledProcessError) as failed:
+                        wheelhouse.verify_offline()
+                    self.assertIn(b"support", failed.exception.stderr)
+            pins.write_text(wheelhouse.requirements(folder, {"consumer", "support"}), encoding="utf8")
+            wheelhouse.verify_offline()
