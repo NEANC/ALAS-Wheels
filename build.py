@@ -65,6 +65,17 @@ def check_arch(data, platform):
         raise ValueError("Unexpected binary for " + platform)
 
 
+def record(info, files):
+    """按归档内的实际文件生成 RECORD，校验表本身不计算摘要。"""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    for path, data in files.items():
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+        writer.writerow([path, "sha256=" + digest, len(data)])
+    writer.writerow([info + "RECORD", "", ""])
+    return buf.getvalue().encode()
+
+
 def write_wheel(folder, name, version, platform, files):
     """固定 ZIP 属性及条目顺序，按实际文件重新生成 WHEEL 和 RECORD。"""
     abi = python_abi()
@@ -75,13 +86,7 @@ def write_wheel(folder, name, version, platform, files):
     files[info + "WHEEL"] = (
         f"Wheel-Version: 1.0\nGenerator: ALAS-Wheels\nRoot-Is-Purelib: {str(platform == 'any').lower()}\nTag: {tag}\n"
     ).encode()
-    buf = io.StringIO()
-    writer = csv.writer(buf, lineterminator="\n")
-    for path, data in files.items():
-        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
-        writer.writerow([path, "sha256=" + digest, len(data)])
-    writer.writerow([info + "RECORD", "", ""])
-    files[info + "RECORD"] = buf.getvalue().encode()
+    files[info + "RECORD"] = record(info, files)
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{stem}-{tag}.whl"
     with zipfile.ZipFile(target, "w") as z:
@@ -188,6 +193,10 @@ def main():
     wheels = [mxnet(platform, mx, licenses), opencv(platform, cv, licenses), cnocr()]
     for wheel in wheels:
         print(hashlib.sha256(wheel.read_bytes()).hexdigest(), wheel.name)
+    if python_abi() == "cp312":
+        import wheelhouse
+        wheelhouse.main(wheels)
+        wheelhouse.verify_offline()
 
 
 if __name__ == "__main__":

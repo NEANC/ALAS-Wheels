@@ -24,6 +24,37 @@ def extract_alas():
     return (CACHE / ("AzurLaneAutoScript-" + archive.name)).resolve()
 
 
+def verify_runtime():
+    """覆盖 scrcpy 解码、地图信号、岛屿规划、截图解压和安卓离线安装资源。"""
+    import av
+    import lz4.block
+    import uiautomator2cache
+    from Crypto.Cipher import AES
+    from lxml import etree
+    from scipy import optimize, signal
+
+    # 用 FFmpeg 合成的 32×16 黑色 H.264 关键帧，按 scrcpy 的分片输入方式解码。
+    frame = bytes.fromhex("000000016742c00ada2ec0440000030004000003000a3c489a80"
+                          "0000000168ce0fc80000016588843a2628000902c9e0")
+    codec = av.CodecContext.create("h264", "r")
+    packets = codec.parse(frame[:20]) + codec.parse(frame[20:]) + codec.parse()
+    decoded = [image for packet in packets for image in codec.decode(packet)] + codec.decode(None)
+    image, = decoded
+    rgb = image.to_ndarray(format="rgb24")
+    assert rgb.shape == (16, 32, 3) and not rgb.any()
+    assert lz4.block.decompress(lz4.block.compress(rgb.tobytes())) == rgb.tobytes()
+    assert signal.find_peaks([0, 1, 0, 3, 0])[0].tolist() == [1, 3]
+    result = optimize.milp(c=[-1], integrality=1, bounds=optimize.Bounds(0, 1.5))
+    assert result.success and np.allclose(result.x, [1])
+    assert AES.block_size == 16
+    assert etree.fromstring(b'<node text="ok"/>').xpath("@text") == ["ok"]
+    cache = Path(uiautomator2cache.__file__).parent / "cache"
+    names = {p.name for p in cache.glob("*/*") if p.is_file() and p.stat().st_size}
+    assert {"app-uiautomator.apk", "app-uiautomator-test.apk", "minicap", "minicap.so", "minitouch",
+            "atx-agent_0.10.0_linux_386.tar.gz", "atx-agent_0.10.0_linux_armv7.tar.gz"} <= names
+    print("H.264, LZ4, SciPy, AES, XML and Android resources OK")
+
+
 def verify(alaroot):
     """用 ALAS 引用的 cv2 接口和五个模型检查安装结果。"""
     sys.path.insert(0, str(alaroot))
@@ -75,4 +106,6 @@ if __name__ == "__main__":
     for package in ("mxnet", "opencv-python-headless", "cnocr"):
         print(package, version(package))
         assert version(package).endswith("+alas2")
+    if sys.version_info[:2] == (3, 12):
+        verify_runtime()
     verify(extract_alas())
