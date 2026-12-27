@@ -21,10 +21,10 @@ class WheelTests(unittest.TestCase):
                 Path(tmp), "mxnet", "1.9.1", "win_amd64",
                 {"mxnet/libmxnet.dll": b"payload", "mxnet-1.9.1+alas2.dist-info/METADATA": b"Version: 1.9.1+alas2\n"},
             )
-            self.assertEqual(path.name, "mxnet-1.9.1+alas2-cp38-cp38-win_amd64.whl")
+            self.assertEqual(path.name, "mxnet-1.9.1+alas2-cp312-cp312-win_amd64.whl")
             with zipfile.ZipFile(path) as z:
                 info = "mxnet-1.9.1+alas2.dist-info/"
-                self.assertIn(b"Tag: cp38-cp38-win_amd64\n", z.read(info + "WHEEL"))
+                self.assertIn(b"Tag: cp312-cp312-win_amd64\n", z.read(info + "WHEEL"))
                 rows = list(csv.reader(io.StringIO(z.read(info + "RECORD").decode())))
                 self.assertCountEqual(z.namelist(), [r[0] for r in rows])
                 self.assertEqual(rows[-1], [info + "RECORD", "", ""])
@@ -49,17 +49,33 @@ class WheelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.fetch(Path(tmp), {"url": "https://example.org/input", "sha256": "0" * 64})
 
-    def test_windows_metadata(self):
-        """接受 Windows 打包工具写出的 CRLF 版本字段。"""
+    def test_cnocr(self):
+        """CnOCR 只保留纯 Python 标签，依赖允许解析同批次的 MXNet。"""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "upstream.whl"
             with zipfile.ZipFile(path, "w") as z:
-                z.writestr("mxnet-1.9.1.dist-info/METADATA", b"Name: mxnet\r\nVersion: 1.9.1\r\n")
-            files = build.contents(path, "mxnet", "1.9.1")
-            self.assertIn(b"Version: 1.9.1+alas2\n", files["mxnet-1.9.1+alas2.dist-info/METADATA"])
+                z.writestr("cnocr/__init__.py", b"")
+                z.writestr("cnocr-1.2.3.1.dist-info/LICENSE", b"license")
+                z.writestr("cnocr-1.2.3.1.dist-info/METADATA", b"Name: cnocr\r\nVersion: 1.2.3.1\r\n")
+            with patch("build.DIST", Path(tmp)), patch("build.fetch", return_value=path):
+                wheel = build.cnocr()
+            self.assertTrue(wheel.name.endswith("-py3-none-any.whl"))
+            with zipfile.ZipFile(wheel) as z:
+                info = "cnocr-1.2.3.1+alas2.dist-info/"
+                self.assertIn(b"Root-Is-Purelib: true", z.read(info + "WHEEL"))
+                self.assertIn(b"Requires-Dist: mxnet==1.9.1+alas2", z.read(info + "METADATA"))
+                self.assertEqual(z.read(info + "LICENSE"), b"license")
 
+    def test_mx_compat(self):
+        """仅修改已删除的 NumPy 别名和 distutils 导入，避免覆盖用户全局状态。"""
+        src = b"from distutils.version import StrictVersion\na = _np.bool, onp.bool, np.bool_\n"
+        patched = build.compat(src)
+        self.assertIn(b"from packaging.version import Version as StrictVersion", patched)
+        self.assertIn(b"_np.bool_, onp.bool_, np.bool_", patched)
+
+    @patch("build.time.sleep")
     @patch("build.urlopen")
-    def test_transient_download(self, get):
+    def test_transient_download(self, get, sleep):
         """只重试限流和服务器错误，不重试校验失败。"""
         url = "https://example.org/test"
         spec = {"url": url, "sha256": hashlib.sha256(b"ok").hexdigest()}

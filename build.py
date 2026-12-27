@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import sys
 import tarfile
 import time
@@ -15,7 +16,6 @@ from urllib.request import urlopen
 SOURCES = json.loads(Path(__file__).with_name("sources.json").read_text("utf8"))
 CACHE = Path(".cache")
 DIST = Path("dist")
-REMOVED = {"mxnet/libiomp5.so", "mxnet/libmkldnn.so.0", "mxnet/libmklml_intel.so"}
 
 
 def fetch(folder, spec):
@@ -57,11 +57,11 @@ def check_arch(data, platform):
 
 def write_wheel(folder, name, version, platform, files):
     """固定 ZIP 属性及条目顺序，按实际文件重新生成 WHEEL 和 RECORD。"""
-    tag = "cp38-cp38-" + platform
+    tag = "py3-none-any" if platform == "any" else "cp312-cp312-" + platform
     stem = f"{name}-{version}+alas2"
     info = stem + ".dist-info/"
     files[info + "WHEEL"] = (
-        f"Wheel-Version: 1.0\nGenerator: ALAS trial\nRoot-Is-Purelib: false\nTag: {tag}\n"
+        f"Wheel-Version: 1.0\nGenerator: ALAS-Wheels\nRoot-Is-Purelib: {str(platform == 'any').lower()}\nTag: {tag}\n"
     ).encode()
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
@@ -81,84 +81,102 @@ def write_wheel(folder, name, version, platform, files):
     return target
 
 
-def contents(path, name, version, include_code=False, omit=()):
-    """保留上游声明和许可证，替换版本号，过滤只适用于原包的记录。"""
-    files = {}
-    with zipfile.ZipFile(path) as original:
-        if not set(omit).issubset(original.namelist()):
-            raise ValueError("Missing expected libraries")
-        for n in sorted(original.namelist()):
-            if n.endswith("/") or n in omit:
-                continue
-            if ".dist-info/" in n:
-                suffix = n.split(".dist-info/")[1]
-                if suffix in ("WHEEL", "RECORD", "metadata.json"):
-                    continue
-                data = original.read(n)
-                if suffix == "METADATA":
-                    data = data.replace(b"\r\n", b"\n")
-                    before = f"Version: {version}\n".encode()
-                    if before not in data:
-                        raise ValueError("Unexpected package version")
-                    data = data.replace(before, f"Version: {version}+alas2\n".encode(), 1)
-                files[f"{name}-{version}+alas2.dist-info/{suffix}"] = data
-            elif include_code:
-                files[n] = original.read(n)
-    return files
-
-
-def mxnet(platform):
-    """仅对 Linux x86-64 的 1.6.0 删除未加载的三份 Intel 库。"""
-    upstream = fetch(CACHE, SOURCES[platform])
-    original = platform == "linux_x86_64"
-    version = "1.6.0" if original else "1.9.1"
-    files = contents(upstream, "mxnet", version, True, REMOVED if original else ())
-    library = next(data for path, data in files.items()
-                   if path.endswith(("/libmxnet.so", "/libmxnet.dll", "/libmxnet.dylib")))
-    check_arch(library, platform)
-    if not original:
-        for key in ("mxlicense", "mxnotice"):
-            text = fetch(CACHE, SOURCES[key])
-            files["mxnet/" + text.name] = text.read_bytes()
-        if platform.startswith(("win_", "macosx_")):
-            files["mxnet/licenses/swordfeng/LICENSE"] = fetch(
-                CACHE / "swordfeng", SOURCES["swordlicense"]
-            ).read_bytes()
-    return write_wheel(DIST, "mxnet", version, platform, files)
-
-
-def opencv(platform, module):
-    """使用上游元数据和新编译的唯一扩展，随 IPP 分发相应许可。"""
-    version = "4.7.0.72"
-    name = "opencv_python_headless"
+def metadata(name, version, summary, dependencies):
+    """声明针对 ALAS 验证的版本和依赖，保留原项目署名和许可文件。"""
     info = f"{name}-{version}+alas2.dist-info/"
-    files = contents(fetch(CACHE, SOURCES["cv"]), name, version)
-    binary = module.read_bytes()
-    check_arch(binary, platform)
-    # 保留首发 Linux wheel 的 RECORD 顺序。
-    files[info + "WHEEL"] = b""
-    files[module.name] = binary
+    fields = ["Metadata-Version: 2.1", "Name: " + name, f"Version: {version}+alas2",
+              "Summary: " + summary, "Requires-Python: ==3.12.*"]
+    fields.extend("Requires-Dist: " + dep for dep in dependencies)
+    return info, {info + "METADATA": ("\n".join(fields) + "\n\n").encode()}
+
+
+def compat(data):
+    """只在 MXNet 内部适配 Python 3.12 和 NumPy 1.26，保持 NumPy 全局状态。"""
+    updated = re.sub(rb"\b(_np|np|onp)\.bool\b", rb"\1.bool_", data)
+    updated = updated.replace(b"from distutils.version import ", b"from packaging.version import Version as ")
+    if updated != data:
+        updated = b"# Modified by ALAS-Wheels for Python 3.12 and NumPy 1.26.\n" + updated
+    return updated
+
+
+def cv_licenses(platform):
+    """OpenCV 也被静态链接进 MXNet，两份 wheel 都附带许可。"""
+    with tarfile.open(fetch(CACHE, SOURCES["src"])) as t:
+        root = t.next().name.split("/")[0]
+        docs = {n: t.extractfile(root + "/" + n).read() for n in ("LICENSE.txt", "LICENSE-3RD-PARTY.txt")}
     if platform == "linux_x86_64":
         with tarfile.open(fetch(CACHE, SOURCES["ipp"])) as t:
             for n in ("EULA.txt", "third-party-programs.txt"):
-                files[info + "ippicv/" + n] = t.extractfile("ippicv_lnx/" + n).read()
+                docs["ippicv/" + n] = t.extractfile("ippicv_lnx/" + n).read()
     if platform == "win_amd64":
         with zipfile.ZipFile(fetch(CACHE, SOURCES["ippwin"])) as z:
             for n in ("EULA.rtf", "third-party-programs.txt"):
-                files[info + "ippicv/" + n] = z.read("ippicv_win/" + n)
-    return write_wheel(DIST, name, version, platform, files)
+                docs["ippicv/" + n] = z.read("ippicv_win/" + n)
+    return docs
+
+
+def mxnet(platform, module, licenses):
+    """用同一份 Apache 源码提供 Python 绑定，导入时动态注册本机构建的算子。"""
+    info, files = metadata("mxnet", "1.9.1", "Apache MXNet CPU with OpenBLAS for ALAS",
+                           ["numpy==1.26.4", "packaging>=20.9", "requests>=2.20,<3", "graphviz>=0.8.1,<0.9"])
+    binary = module.read_bytes()
+    check_arch(binary, platform)
+    files["mxnet/" + module.name] = binary
+    with tarfile.open(fetch(CACHE, SOURCES["mxnet"])) as t:
+        for member in t:
+            if not member.isfile():
+                continue
+            name = member.name.partition("/")[2]
+            if name.startswith("python/mxnet/") and name.endswith(".py"):
+                files[name.removeprefix("python/")] = compat(t.extractfile(member).read())
+            if name in ("LICENSE", "NOTICE") or name.startswith("licenses/"):
+                files[info + name] = t.extractfile(member).read()
+    files[info + "licenses/swordfeng/LICENSE"] = fetch(CACHE / "swordfeng", SOURCES["swordlicense"]).read_bytes()
+    files[info + "CHANGES.txt"] = (
+        b"ALAS-Wheels applies swordfeng/mxnet-build rev1 C++ changes, builds a CPU-only library "
+        b"with OpenBLAS + OpenCV, and updates Python bindings for Python 3.12 and NumPy 1.26.\n"
+    )
+    with tarfile.open(fetch(CACHE, SOURCES["openblas"])) as t:
+        files[info + "licenses/OpenBLAS/LICENSE"] = t.extractfile(t.next().name.split("/")[0] + "/LICENSE").read()
+    files.update({info + "licenses/OpenCV/" + n: data for n, data in licenses.items()})
+    return write_wheel(DIST, "mxnet", "1.9.1", platform, files)
+
+
+def opencv(platform, module, licenses):
+    """添加本平台从源码构建的唯一 cv2 扩展。"""
+    name = "opencv_python_headless"
+    info, files = metadata(name, "4.11.0.86", "Headless OpenCV for ALAS", ["numpy==1.26.4"])
+    binary = module.read_bytes()
+    check_arch(binary, platform)
+    files[module.name] = binary
+    files.update({info + n: data for n, data in licenses.items()})
+    return write_wheel(DIST, name, "4.11.0.86", platform, files)
+
+
+def cnocr():
+    """保留原始 CnOCR 代码和许可证，只声明运行 ALAS 的推理依赖。"""
+    info, files = metadata("cnocr", "1.2.3.1", "CnOCR inference for ALAS (updated dependencies)",
+                           ["mxnet==1.9.1+alas2", "opencv-python-headless==4.11.0.86+alas2",
+                            "numpy==1.26.4", "pillow>=10"])
+    with zipfile.ZipFile(fetch(CACHE, SOURCES["cnocr"])) as z:
+        files[info + "LICENSE"] = z.read("cnocr-1.2.3.1.dist-info/LICENSE")
+        files.update({n: z.read(n) for n in z.namelist() if n.startswith("cnocr/") and not n.endswith("/")})
+    return write_wheel(DIST, "cnocr", "1.2.3.1", "any", files)
 
 
 def main():
-    """生成同一目标的两份 wheel 和对应校验文件。"""
-    if sys.version_info[:2] != (3, 8):
-        raise SystemExit("CPython 3.8 required")
-    from compile_cv import compile_cv, target
+    """打包当前架构的两份独立原生库和共用的 CnOCR。"""
+    if sys.version_info[:2] != (3, 12):
+        raise SystemExit("CPython 3.12 required")
+    from compile_cv import target
     platform = target()
-    wheels = [mxnet(platform), opencv(platform, compile_cv(platform))]
-    checks = "".join(hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n" for p in wheels)
-    (DIST / "SHA256SUMS").write_bytes(checks.encode())
-    print(checks)
+    native = Path("native")
+    cv, = native.glob("cv2*.pyd" if sys.platform == "win32" else "cv2*.so")
+    mx, = native.glob("libmxnet.*")
+    licenses = cv_licenses(platform)
+    wheels = [mxnet(platform, mx, licenses), opencv(platform, cv, licenses), cnocr()]
+    for wheel in wheels:
+        print(hashlib.sha256(wheel.read_bytes()).hexdigest(), wheel.name)
 
 
 if __name__ == "__main__":

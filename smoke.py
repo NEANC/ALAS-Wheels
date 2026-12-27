@@ -47,6 +47,14 @@ def verify(alaroot):
     assert ok and np.array_equal(cv2.imdecode(png, cv2.IMREAD_GRAYSCALE), image)
     assert cv2.fastNlMeansDenoising(image).shape == image.shape
     assert cv2.matchTemplate(image, image, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.99
+    import mxnet as mx
+
+    assert "bool" not in vars(np)
+    assert mx.__version__ == "1.9.1"
+    sample = SAMPLES / "azur_lane.png"
+    decoded = mx.image.imdecode(sample.read_bytes())
+    assert np.array_equal(decoded.asnumpy(), mx.image.imread(str(sample)).asnumpy())
+    assert mx.image.imresize(decoded, 35, 32).shape == (32, 35, 3)
     results = {}
     expected = {"azur_lane": "123", "azur_lane_jp": "123", "cnocr": "石油", "jp": "委託", "tw": "出擊"}
     for name, word in expected.items():
@@ -62,7 +70,9 @@ def verify(alaroot):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions")
-    for package in ("mxnet", "opencv-python-headless"):
+    assert sys.version_info[:2] == (3, 12)
+    assert cv2.__version__ == "4.11.0"
+    for package in ("mxnet", "opencv-python-headless", "cnocr"):
         print(package, version(package))
         assert version(package).endswith("+alas2")
     verify(extract_alas())
