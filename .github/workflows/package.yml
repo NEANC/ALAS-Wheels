@@ -1,4 +1,5 @@
-name: Validate CPython 3.12 wheels
+name: Validate ALAS wheels
+run-name: CPython ${{ inputs.opencv38_run && '3.8' || '3.12' }} · ${{ inputs.target }}
 on:
   workflow_dispatch:
     inputs:
@@ -9,9 +10,12 @@ on:
         default: all
         required: true
       native_run:
-        description: Run ID containing native libraries
+        description: CPython 3.12 native run ID (OpenCV and MXNet)
         type: string
         required: true
+      opencv38_run:
+        description: OpenCV 3.8 run ID (leave blank for CPython 3.12)
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +30,7 @@ jobs:
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-22.04","linux_aarch64":"ubuntu-22.04-arm","win_amd64":"windows-2022","macosx_14_0_arm64":"macos-15"}')[matrix.target] }}
     timeout-minutes: 30
     env:
+      PYTHON_VERSION: ${{ inputs.opencv38_run && '3.8' || '3.12' }}
       PYTHONUTF8: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       OPENBLAS_NUM_THREADS: "1"
@@ -41,6 +46,13 @@ jobs:
           github-token: ${{ github.token }}
           name: native-${{ matrix.target }}
           path: native
+      - uses: actions/download-artifact@v4
+        if: inputs.opencv38_run
+        with:
+          run-id: ${{ inputs.opencv38_run }}
+          github-token: ${{ github.token }}
+          name: opencv38-${{ matrix.target }}
+          path: opencv38
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
@@ -48,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -eu
-          uv venv --python 3.12
+          uv venv --python "$PYTHON_VERSION"
           if [ -e .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
           python -m unittest -q
           python build.py

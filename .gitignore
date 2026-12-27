@@ -3,5 +3,6 @@ __pycache__/
 .venv/
 dist/
 native/
+opencv38/
 *.whl
 docs/superpowers/
