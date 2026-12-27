@@ -1,0 +1,50 @@
+{
+  "linux_x86_64": {
+    "url": "https://files.pythonhosted.org/packages/81/f5/d79b5b40735086ff1100c680703e0f3efc830fa455e268e9e96f3c857e93/mxnet-1.6.0-py2.py3-none-any.whl",
+    "sha256": "f18406c87a6dba2d1bc6b95dcab0a7e798079a392f85281143804ab897dec916"
+  },
+  "linux_aarch64": {
+    "url": "https://files.pythonhosted.org/packages/d8/b8/584d191e3edd007e80cdeb3cf9f34cdeaeb5919193a66b9164af57a9803f/mxnet-1.9.1-py3-none-manylinux2014_aarch64.whl",
+    "sha256": "5e51a0c05d99f8f1b3b5e7c02170be57af2e6edb3ad9af2cb9551ace3e22942c"
+  },
+  "win_amd64": {
+    "url": "https://github.com/swordfeng/mxnet-build/releases/download/rev1/mxnet-1.9.1-cp38-cp38-win_amd64.whl",
+    "sha256": "898f5920d16d32776e85348151de8dab3321b187e8019973dbded5340fc61c85"
+  },
+  "macosx_14_0_arm64": {
+    "url": "https://github.com/swordfeng/mxnet-build/releases/download/rev1/mxnet-1.9.1-cp38-cp38-macosx_14_0_arm64.whl",
+    "sha256": "0418445d991dd1a3dddf3b7a8a701977cfa99e4aa58ffb3817b9db6e6fdbaa07"
+  },
+  "cv": {
+    "url": "https://files.pythonhosted.org/packages/3f/45/21fc904365f9cea3559e0192349bfe3ea2dce52672c1d9127c3b59711804/opencv_python_headless-4.7.0.72-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "sha256": "18dac3147863d2f4beef6b06b784ee115799a7842e2883adc4ae750c432613f9"
+  },
+  "src": {
+    "url": "https://files.pythonhosted.org/packages/4b/88/4ad713bd596cb82738cbf7b0549d57e3544a8f4771f6d5901715a73e3632/opencv-python-headless-4.7.0.72.tar.gz",
+    "sha256": "eea59caa92b28b197f9d2a2dd8275ca3869718b2a857c8e53203de6ef3f9f4db"
+  },
+  "ipp": {
+    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/a56b6ac6f030c312b2dce17430eef13aed9af274/ippicv/ippicv_2020_lnx_intel64_20191018_general.tgz",
+    "sha256": "08627fa5660d52d59309a572dd7db5b9c8aea234cfa5aee0942a1dd903554246"
+  },
+  "ippwin": {
+    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/a56b6ac6f030c312b2dce17430eef13aed9af274/ippicv/ippicv_2020_win_intel64_20191018_general.zip",
+    "sha256": "e64e09f8a2e121d4fff440fb12b1298bc0760f1391770aefe5d1deb6630352b7"
+  },
+  "mxlicense": {
+    "url": "https://raw.githubusercontent.com/apache/mxnet/1.9.1/LICENSE",
+    "sha256": "71555945ee95a24f147f5a059bf3b12e4e78a128560f7faea44bdb6cd0e15560"
+  },
+  "mxnotice": {
+    "url": "https://raw.githubusercontent.com/apache/mxnet/1.9.1/NOTICE",
+    "sha256": "6d2c8ec223e5043e0d70fec2c5bd0478219375715b01b5a5df8f1ddad2daeed9"
+  },
+  "swordlicense": {
+    "url": "https://raw.githubusercontent.com/swordfeng/mxnet-build/rev1/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "alas": {
+    "url": "https://codeload.github.com/LmeSzinc/AzurLaneAutoScript/tar.gz/c2905a574e1be21d385e7d92aed2fc98d7dbb3b2",
+    "sha256": "3da5cdd55be2e6f2a57bed5ae68b45c2d855564214a2007822b424a3118f3097"
+  }
+}

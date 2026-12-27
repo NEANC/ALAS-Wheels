@@ -1,0 +1,57 @@
+"""验证产物内容与标签，防止跨架构误打包。"""
+import base64
+import csv
+import hashlib
+import io
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+import build
+
+
+class WheelTests(unittest.TestCase):
+    def test_record_and_version(self):
+        """变更元数据和原生文件后，所有 RECORD 摘要必须仍然准确。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build.write_wheel(
+                Path(tmp), "mxnet", "1.9.1", "win_amd64",
+                {"mxnet/libmxnet.dll": b"payload", "mxnet-1.9.1+alas2.dist-info/METADATA": b"Version: 1.9.1+alas2\n"},
+            )
+            self.assertEqual(path.name, "mxnet-1.9.1+alas2-cp38-cp38-win_amd64.whl")
+            with zipfile.ZipFile(path) as z:
+                info = "mxnet-1.9.1+alas2.dist-info/"
+                self.assertIn(b"Tag: cp38-cp38-win_amd64\n", z.read(info + "WHEEL"))
+                rows = list(csv.reader(io.StringIO(z.read(info + "RECORD").decode())))
+                self.assertCountEqual(z.namelist(), [r[0] for r in rows])
+                self.assertEqual(rows[-1], [info + "RECORD", "", ""])
+                for name, checksum, size in rows[:-1]:
+                    data = z.read(name)
+                    self.assertEqual(int(size), len(data))
+                    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+                    self.assertEqual(checksum, "sha256=" + digest.decode().rstrip("="))
+
+    def test_wrong_machine(self):
+        """禁止把 x86-64 的 ELF 发布给 AArch64。"""
+        elf = b"\x7fELF" + bytes(14) + b"\x3e\x00"
+        build.check_arch(elf, "linux_x86_64")
+        with self.assertRaises(ValueError):
+            build.check_arch(elf, "linux_aarch64")
+
+    def test_corruption(self):
+        """拒绝内容与锁定值不同的缓存文件。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "input"
+            path.write_bytes(b"broken")
+            with self.assertRaises(ValueError):
+                build.fetch(Path(tmp), {"url": "https://example.org/input", "sha256": "0" * 64})
+
+    def test_windows_metadata(self):
+        """接受 Windows 打包工具写出的 CRLF 版本字段。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "upstream.whl"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("mxnet-1.9.1.dist-info/METADATA", b"Name: mxnet\r\nVersion: 1.9.1\r\n")
+            files = build.contents(path, "mxnet", "1.9.1")
+            self.assertIn(b"Version: 1.9.1+alas2\n", files["mxnet-1.9.1+alas2.dist-info/METADATA"])
