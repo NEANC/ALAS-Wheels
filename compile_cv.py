@@ -14,6 +14,13 @@ PREFIX = ROOT / "prefix"
 JOBS = str(min(4, os.cpu_count() or 1))
 
 
+def python_abi(version=sys.version_info[:2]):
+    """仅允许生成 CPython 3.8 和 3.12 的 ABI 标签。"""
+    if sys.implementation.name != "cpython" or version not in ((3, 8), (3, 12)):
+        raise ValueError("CPython 3.8 or 3.12 required")
+    return "cp3" + str(version[1])
+
+
 def target():
     """根据当前解释器选择平台标签。"""
     if sys.platform == "win32":
@@ -72,7 +79,7 @@ def compile_cv(system):
     source = unpack("src") / "opencv"
     dest = ROOT / "cv-build"
     if sys.platform == "win32":
-        lib = Path(sys.base_prefix) / "libs" / "python312.lib"
+        lib = Path(sys.base_prefix) / "libs" / ("python" + python_abi()[2:] + ".lib")
     else:
         lib = Path(sysconfig.get_config_var("LIBDIR")) / sysconfig.get_config_var("LDLIBRARY")
     flags = [
@@ -139,16 +146,17 @@ def compile_mxnet():
 
 
 def main():
-    """保存两个原生模块供同一平台的打包和复测步骤使用。"""
+    """保存当前解释器的 OpenCV，3.12 任务同时构建共用的 MXNet。"""
     system = target()
-    if sys.version_info[:2] != (3, 12):
-        raise SystemExit("CPython 3.12 required")
-    cv = compile_cv(system)
-    compile_blas(system)
-    mx = compile_mxnet()
+    abi = python_abi()
+    modules = [compile_cv(system)]
+    # MXNet 通过 ctypes 加载同平台的 C 接口，只需编译一次。
+    if abi == "cp312":
+        compile_blas(system)
+        modules.append(compile_mxnet())
     out = Path("native")
     out.mkdir(exist_ok=True)
-    for module in (cv, mx):
+    for module in modules:
         if sys.platform == "linux":
             subprocess.run(["strip", "--strip-unneeded", str(module)], check=True)
         (out / module.name).write_bytes(module.read_bytes())

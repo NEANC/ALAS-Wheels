@@ -136,3 +136,10 @@ class WheelTests(unittest.TestCase):
             self.assertIn("-DCMAKE_BUILD_TYPE=Release", flags)
             self.assertIn("-DMXNET_FORCE_SHARED_CRT=ON", flags)
             self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", flags)
+
+    def test_target_abi(self):
+        """仅接受两个指定的 CPython 版本，避免错标原生模块。"""
+        self.assertEqual(compile_cv.python_abi((3, 8)), "cp38")
+        self.assertEqual(compile_cv.python_abi((3, 12)), "cp312")
+        with self.assertRaises(ValueError):
+            compile_cv.python_abi((3, 11))

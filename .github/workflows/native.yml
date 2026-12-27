@@ -1,7 +1,13 @@
-name: CPython 3.12 native libraries
+name: CPython native libraries
 on:
   workflow_dispatch:
     inputs:
+      python:
+        description: CPython version
+        type: choice
+        options: ["3.12", "3.8"]
+        default: "3.12"
+        required: true
       target:
         description: Platform
         type: choice
@@ -36,13 +42,13 @@ jobs:
           arch: x64
       - uses: ilammy/setup-nasm@v1
         if: runner.os == 'Windows'
-      - name: Compile OpenCV, OpenBLAS and MXNet
+      - name: Compile native libraries
         shell: bash
         run: |
           set -eu
-          uv venv --python 3.12
+          uv venv --python "${{ inputs.python }}"
           if [ -e .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
-          uv pip install numpy==1.26.4 cmake==3.30.9 ninja
+          uv pip install 'numpy==1.26.4; python_version == "3.12"' 'numpy==1.23.5; python_version == "3.8"' cmake==3.30.9 ninja
           if ! python -u compile_cv.py > native-build.log 2>&1; then
             tail -n 120 native-build.log
             exit 1
@@ -50,7 +56,7 @@ jobs:
           grep -E 'Found OpenBLAS|Found OpenCV|Intel IPP|Linking .*mxnet' native-build.log || true
       - uses: actions/upload-artifact@v4
         with:
-          name: native-${{ matrix.target }}
+          name: ${{ inputs.python == '3.8' && 'opencv38' || 'native' }}-${{ matrix.target }}
           path: native/
           if-no-files-found: error
           retention-days: 14
