@@ -1,0 +1,47 @@
+ARG RUNTIME=slim
+
+FROM python:3.12.16-slim-bookworm AS runtime-slim
+
+RUN set -eu; \
+    export http_proxy="${http_proxy:-${HTTP_PROXY:-}}" \
+           https_proxy="${https_proxy:-${HTTPS_PROXY:-${HTTP_PROXY:-}}}" \
+           no_proxy="${no_proxy:-${NO_PROXY:-}}"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends adb ca-certificates curl git iproute2 libgomp1; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+COPY ci/requirements.txt /opt/requirements.txt
+RUN --mount=type=bind,source=wheels,target=/wheels export VIRTUAL_ENV=/opt/venv UV_PYTHON_DOWNLOADS=never \
+    && uv venv --python /usr/local/bin/python /opt/venv \
+    && uv pip sync --no-cache /opt/requirements.txt \
+    && uv pip check
+
+# PyAV 和 OpenCV 的 manylinux wheel 需要 glibc，保留 Debian 的加载器和库目录。
+FROM runtime-slim AS glibc
+RUN <<'SH'
+set -eu
+lib=/lib/x86_64-linux-gnu
+mkdir -p /runtime/lib64 "/runtime$lib" /runtime/usr/bin
+cp -L /usr/bin/adb /runtime/usr/bin/
+cp -L /lib64/ld-linux-x86-64.so.2 /runtime/lib64/
+ldd /usr/bin/adb /usr/local/bin/python3.12 /usr/local/lib/python3.12/lib-dynload/*.so > /tmp/linked
+awk '$3 ~ /^\/(usr\/)?lib\/x86_64-linux-gnu\// {print $3}' /tmp/linked | sort -u | xargs cp -L -t "/runtime$lib"
+# Python 扩展和 DNS 解析还会在运行时加载这些库。
+for soname in libstdc++.so.6 libgcc_s.so.1 libgomp.so.1 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libutil.so.1 libnss_dns.so.2 libnss_files.so.2; do
+    cp -L "$lib/$soname" "/runtime$lib/"
+done
+ln -s /usr/local/lib/libpython3.12.so.1.0 "/runtime$lib/libpython3.12.so.1.0"
+SH
+
+FROM alpine:3.25 AS runtime-alpine
+RUN apk add --no-cache bash ca-certificates curl git iproute2 tzdata
+COPY --from=glibc /runtime/ /
+COPY --from=runtime-slim /usr/local/ /usr/local/
+COPY --from=runtime-slim /opt/ /opt/
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_DIR=/etc/ssl/certs
+
+FROM runtime-${RUNTIME} AS final
+ENV PATH="/opt/venv/bin:${PATH}" VIRTUAL_ENV=/opt/venv PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 MXNET_CPU_WORKER_NTHREADS=1
+WORKDIR /app
