@@ -31,7 +31,11 @@ def unpack(key):
     with tarfile.open(archive) as tar:
         source = ROOT / tar.getmembers()[0].name.split("/")[0]
         if not (source / ".extracted").exists():
-            tar.extractall(ROOT, filter="data")
+            members = tar.getmembers()
+            if key == "mxnet" and sys.platform == "win32":
+                # oneDNN 已关闭，Windows 上这些失效链接会被 CMake 作为头文件收集。
+                members = [m for m in members if "/include/mkldnn/" not in m.name or not m.issym()]
+            tar.extractall(ROOT, members=members, filter="data")
             (source / ".extracted").touch()
     return source
 

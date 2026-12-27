@@ -3,6 +3,7 @@ import base64
 import csv
 import hashlib
 import io
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -104,3 +105,19 @@ class WheelTests(unittest.TestCase):
             else:
                 self.assertIn("-DTARGET=CORE2", flags)
                 self.assertIn("-DNO_AVX512=1", flags)
+
+    @patch("compile_cv.sys.platform", "win32")
+    def test_windows_mxnet_headers(self):
+        """Windows 源码只展开可用头文件，禁用的 oneDNN 不应引入失效链接。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "mx.tar"
+            with tarfile.open(archive, "w") as tar:
+                tar.addfile(tarfile.TarInfo("mx/include/mxnet/base.h"))
+                link = tarfile.TarInfo("mx/include/mkldnn/dnnl.h")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "../../3rdparty/mkldnn/include/dnnl.h"
+                tar.addfile(link)
+            with patch("compile_cv.ROOT", Path(tmp)), patch("compile_cv.fetch", return_value=archive):
+                source = compile_cv.unpack("mxnet")
+                self.assertTrue((source / "include/mxnet/base.h").is_file())
+                self.assertFalse((source / "include/mkldnn/dnnl.h").is_symlink())
