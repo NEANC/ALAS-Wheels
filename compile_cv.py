@@ -120,13 +120,17 @@ def compile_mxnet():
     """从源码构建带 OpenCV 的 MXNet 原生 CPU 后端。"""
     source = prepare_mxnet()
     dest = ROOT / "mx-build"
+    config = "Release" if sys.platform == "win32" else "Distribution"
     flags = [
-        "-DCMAKE_BUILD_TYPE=Distribution", "-DCMAKE_INSTALL_INCLUDEDIR=" + (PREFIX / "include").as_posix(),
+        "-DCMAKE_BUILD_TYPE=" + config, "-DCMAKE_INSTALL_INCLUDEDIR=" + (PREFIX / "include").as_posix(),
         "-DUSE_BLAS=open", "-DUSE_CUDA=OFF", "-DUSE_OPENMP=OFF", "-DOpenCV_STATIC=ON",
         "-DOpenCV_DIR=" + (ROOT / "cv-build").as_posix(), "-DUSE_OPENCV=ON",
         "-DUSE_MKL_IF_AVAILABLE=OFF", "-DUSE_MKLDNN=OFF", "-DUSE_F16C=OFF",
         "-DUSE_JEMALLOC=OFF", "-DUSE_OPERATOR_TUNING=OFF", "-DBUILD_TESTING=OFF",
     ]
+    if sys.platform == "win32":
+        flags.extend(["-DMXNET_FORCE_SHARED_CRT=ON", "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+                      "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"])
     if sys.platform == "linux":
         flags.append("-DCMAKE_CXX_FLAGS=-include cstdint -include limits -include array -include string")
     cmake(source, dest, flags, ["mxnet"])

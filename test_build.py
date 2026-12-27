@@ -121,3 +121,18 @@ class WheelTests(unittest.TestCase):
                 source = compile_cv.unpack("mxnet")
                 self.assertTrue((source / "include/mxnet/base.h").is_file())
                 self.assertFalse((source / "include/mkldnn/dnnl.h").is_symlink())
+
+    @patch("compile_cv.sys.platform", "win32")
+    @patch("compile_cv.cmake")
+    @patch("compile_cv.prepare_mxnet")
+    def test_windows_mxnet_crt(self, prepare, cmake):
+        """Windows 绑定和静态图像库要使用相同的动态 C 运行库。"""
+        with tempfile.TemporaryDirectory() as tmp, patch("compile_cv.ROOT", Path(tmp)):
+            folder = Path(tmp) / "mx-build"
+            folder.mkdir()
+            (folder / "libmxnet.dll").touch()
+            compile_cv.compile_mxnet()
+            flags = cmake.call_args.args[2]
+            self.assertIn("-DCMAKE_BUILD_TYPE=Release", flags)
+            self.assertIn("-DMXNET_FORCE_SHARED_CRT=ON", flags)
+            self.assertIn("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL", flags)
