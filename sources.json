@@ -1,43 +1,23 @@
 {
-  "linux_x86_64": {
-    "url": "https://files.pythonhosted.org/packages/81/f5/d79b5b40735086ff1100c680703e0f3efc830fa455e268e9e96f3c857e93/mxnet-1.6.0-py2.py3-none-any.whl",
-    "sha256": "f18406c87a6dba2d1bc6b95dcab0a7e798079a392f85281143804ab897dec916"
-  },
-  "linux_aarch64": {
-    "url": "https://files.pythonhosted.org/packages/d8/b8/584d191e3edd007e80cdeb3cf9f34cdeaeb5919193a66b9164af57a9803f/mxnet-1.9.1-py3-none-manylinux2014_aarch64.whl",
-    "sha256": "5e51a0c05d99f8f1b3b5e7c02170be57af2e6edb3ad9af2cb9551ace3e22942c"
-  },
-  "win_amd64": {
-    "url": "https://github.com/swordfeng/mxnet-build/releases/download/rev1/mxnet-1.9.1-cp38-cp38-win_amd64.whl",
-    "sha256": "898f5920d16d32776e85348151de8dab3321b187e8019973dbded5340fc61c85"
-  },
-  "macosx_14_0_arm64": {
-    "url": "https://github.com/swordfeng/mxnet-build/releases/download/rev1/mxnet-1.9.1-cp38-cp38-macosx_14_0_arm64.whl",
-    "sha256": "0418445d991dd1a3dddf3b7a8a701977cfa99e4aa58ffb3817b9db6e6fdbaa07"
-  },
   "cv": {
-    "url": "https://files.pythonhosted.org/packages/3f/45/21fc904365f9cea3559e0192349bfe3ea2dce52672c1d9127c3b59711804/opencv_python_headless-4.7.0.72-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
-    "sha256": "18dac3147863d2f4beef6b06b784ee115799a7842e2883adc4ae750c432613f9"
+    "url": "https://files.pythonhosted.org/packages/dd/5c/c139a7876099916879609372bfa513b7f1257f7f1a908b0bdc1c2328241b/opencv_python_headless-4.11.0.86-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "sha256": "0e0a27c19dd1f40ddff94976cfe43066fbbe9dfbb2ec1907d66c19caef42a57b"
   },
   "src": {
-    "url": "https://files.pythonhosted.org/packages/4b/88/4ad713bd596cb82738cbf7b0549d57e3544a8f4771f6d5901715a73e3632/opencv-python-headless-4.7.0.72.tar.gz",
-    "sha256": "eea59caa92b28b197f9d2a2dd8275ca3869718b2a857c8e53203de6ef3f9f4db"
+    "url": "https://files.pythonhosted.org/packages/36/2f/5b2b3ba52c864848885ba988f24b7f105052f68da9ab0e693cc7c25b0b30/opencv-python-headless-4.11.0.86.tar.gz",
+    "sha256": "996eb282ca4b43ec6a3972414de0e2331f5d9cda2b41091a49739c19fb843798"
   },
-  "ipp": {
-    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/a56b6ac6f030c312b2dce17430eef13aed9af274/ippicv/ippicv_2020_lnx_intel64_20191018_general.tgz",
-    "sha256": "08627fa5660d52d59309a572dd7db5b9c8aea234cfa5aee0942a1dd903554246"
+  "openblas": {
+    "url": "https://codeload.github.com/OpenMathLib/OpenBLAS/tar.gz/refs/tags/v0.3.29",
+    "sha256": "38240eee1b29e2bde47ebb5d61160207dc68668a54cac62c076bb5032013b1eb"
   },
-  "ippwin": {
-    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/a56b6ac6f030c312b2dce17430eef13aed9af274/ippicv/ippicv_2020_win_intel64_20191018_general.zip",
-    "sha256": "e64e09f8a2e121d4fff440fb12b1298bc0760f1391770aefe5d1deb6630352b7"
+  "mxpatch": {
+    "url": "https://raw.githubusercontent.com/swordfeng/mxnet-build/rev1/mxnet.patch",
+    "sha256": "a6968dc297daa99b1dcc74d2aff530d073420ad4281ad432a51847e9ce79f7dc"
   },
-  "mxlicense": {
-    "url": "https://raw.githubusercontent.com/apache/mxnet/1.9.1/LICENSE",
-    "sha256": "71555945ee95a24f147f5a059bf3b12e4e78a128560f7faea44bdb6cd0e15560"
-  },
-  "mxnotice": {
-    "url": "https://raw.githubusercontent.com/apache/mxnet/1.9.1/NOTICE",
-    "sha256": "6d2c8ec223e5043e0d70fec2c5bd0478219375715b01b5a5df8f1ddad2daeed9"
+  "mxnet": {
+    "url": "https://archive.apache.org/dist/incubator/mxnet/1.9.1/apache-mxnet-src-1.9.1-incubating.tar.gz",
+    "sha256": "11ea61328174d8c29b96f341977e03deb0bf4b0c37ace658f93e38d9eb8c9322"
   },
   "swordlicense": {
     "url": "https://raw.githubusercontent.com/swordfeng/mxnet-build/rev1/LICENSE",
@@ -46,5 +26,13 @@
   "alas": {
     "url": "https://codeload.github.com/LmeSzinc/AzurLaneAutoScript/tar.gz/c2905a574e1be21d385e7d92aed2fc98d7dbb3b2",
     "sha256": "3da5cdd55be2e6f2a57bed5ae68b45c2d855564214a2007822b424a3118f3097"
+  },
+  "ipp": {
+    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/7f55c0c26be418d494615afca15218566775c725/ippicv/ippicv_2021.12.0_lnx_intel64_20240425_general.tgz",
+    "sha256": "5ebbb577a0fdd474346b71d01f7581bc74f4d93d4e5ebf93409589ecc131dd34"
+  },
+  "ippwin": {
+    "url": "https://raw.githubusercontent.com/opencv/opencv_3rdparty/7f55c0c26be418d494615afca15218566775c725/ippicv/ippicv_2021.12.0_win_intel64_20240425_general.zip",
+    "sha256": "00512a4faa6abd50aca0ffa4dca90e55cd586aaf23e62789b22b94f96cb4a0af"
   }
 }

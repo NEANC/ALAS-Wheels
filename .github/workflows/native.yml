@@ -1,0 +1,56 @@
+name: CPython 3.12 native libraries
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["compile_cv.py", "sources.json", ".github/workflows/native.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: linux_x86_64
+          - runner: ubuntu-22.04-arm
+            target: linux_aarch64
+          - runner: windows-2022
+            target: win_amd64
+          - runner: macos-15
+            target: macosx_14_0_arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      PYTHONUTF8: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - uses: ilammy/setup-nasm@v1
+        if: runner.os == 'Windows'
+      - name: Compile OpenCV, OpenBLAS and MXNet
+        shell: bash
+        run: |
+          set -eu
+          uv venv --python 3.12
+          if [ -e .venv/Scripts/activate ]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
+          uv pip install numpy==1.26.4 cmake==3.30.9 ninja
+          python compile_cv.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: native/
+          if-no-files-found: error
+          retention-days: 14
