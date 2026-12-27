@@ -52,8 +52,11 @@ def compile_blas(system):
     source = unpack("openblas")
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF",
              "-DNOFORTRAN=1", "-DBUILD_TESTING=OFF", "-DDYNAMIC_ARCH=ON"]
+    if system in ("linux_x86_64", "win_amd64"):
+        # 公共代码使用保守基线，仍按实际 CPU 分派 SSE、AVX 和 AVX2 内核。
+        flags.extend(["-DTARGET=CORE2", "-DNO_AVX512=1"])
     if system == "win_amd64":
-        flags.extend(["-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+        flags.extend(["-DCMAKE_C_FLAGS=/W0", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
                       "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL"])
     cmake(source, ROOT / "blas-build", flags, ["install"])
 

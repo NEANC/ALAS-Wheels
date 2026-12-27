@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 from pathlib import Path
 
 import build
+import compile_cv
 
 
 class WheelTests(unittest.TestCase):
@@ -89,3 +90,17 @@ class WheelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build.fetch(Path(tmp), spec)
             self.assertEqual(get.call_count, 3)
+
+    @patch("compile_cv.cmake")
+    @patch("compile_cv.unpack")
+    def test_portable_blas(self, unpack, cmake):
+        """通用 BLAS 代码不能按编译机的 AVX-512 指令集生成。"""
+        for platform in ("linux_x86_64", "win_amd64", "linux_aarch64"):
+            compile_cv.compile_blas(platform)
+            flags = cmake.call_args.args[2]
+            self.assertIn("-DDYNAMIC_ARCH=ON", flags)
+            if platform == "linux_aarch64":
+                self.assertNotIn("-DTARGET=CORE2", flags)
+            else:
+                self.assertIn("-DTARGET=CORE2", flags)
+                self.assertIn("-DNO_AVX512=1", flags)
