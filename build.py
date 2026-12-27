@@ -6,7 +6,9 @@ import io
 import json
 import sys
 import tarfile
+import time
 import zipfile
+from urllib.error import HTTPError
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -22,8 +24,15 @@ def fetch(folder, spec):
     if path.is_file():
         data = path.read_bytes()
     else:
-        with urlopen(spec["url"], timeout=180) as response:
-            data = response.read()
+        for attempt in range(4):
+            try:
+                with urlopen(spec["url"], timeout=180) as response:
+                    data = response.read()
+                break
+            except HTTPError as exc:
+                if attempt == 3 or (exc.code != 429 and exc.code < 500):
+                    raise
+                time.sleep(3 * 2 ** attempt)
     if hashlib.sha256(data).hexdigest() != spec["sha256"]:
         raise ValueError("SHA-256 mismatch: " + path.name)
     if not path.is_file():

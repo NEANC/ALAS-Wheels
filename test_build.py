@@ -6,6 +6,8 @@ import io
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
+from urllib.error import HTTPError
 from pathlib import Path
 
 import build
@@ -55,3 +57,19 @@ class WheelTests(unittest.TestCase):
                 z.writestr("mxnet-1.9.1.dist-info/METADATA", b"Name: mxnet\r\nVersion: 1.9.1\r\n")
             files = build.contents(path, "mxnet", "1.9.1")
             self.assertIn(b"Version: 1.9.1+alas2\n", files["mxnet-1.9.1+alas2.dist-info/METADATA"])
+
+    @patch("build.urlopen")
+    def test_transient_download(self, get):
+        """只重试限流和服务器错误，不重试校验失败。"""
+        url = "https://example.org/test"
+        spec = {"url": url, "sha256": hashlib.sha256(b"ok").hexdigest()}
+        error = HTTPError(url, 503, "busy", {}, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            get.side_effect = [error, io.BytesIO(b"ok")]
+            self.assertEqual(build.fetch(Path(tmp), spec).read_bytes(), b"ok")
+            self.assertEqual(get.call_count, 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            get.side_effect = [io.BytesIO(b"changed")]
+            with self.assertRaises(ValueError):
+                build.fetch(Path(tmp), spec)
+            self.assertEqual(get.call_count, 3)
