@@ -23,12 +23,14 @@ def check_suite(root, minimum, total):
 
 
 def main():
-    """检查设备依赖和 PyAV 解码器，再运行全套公开用例。"""
+    """检查设备依赖、OCR 远程客户端和 PyAV 解码器，再运行全套公开用例。"""
     import adbutils
     import av
     import uiautomator2
+    import zerorpc
     from build import CACHE, SOURCES
 
+    zerorpc.Client(timeout=5).close()
     av.CodecContext.create("h264", "r")
     app = CACHE / ("AzurLaneAutoScript-" + SOURCES["alas"]["url"].split("/")[-1])
     report = Path("suite.xml").resolve()
