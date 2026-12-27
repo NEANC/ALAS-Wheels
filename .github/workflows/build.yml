@@ -26,7 +26,7 @@ jobs:
             target: linux_x86_64
           - runner: ubuntu-24.04-arm
             target: linux_aarch64
-          - runner: windows-2025
+          - runner: windows-2022
             target: win_amd64
           - runner: macos-15
             target: macosx_14_0_arm64

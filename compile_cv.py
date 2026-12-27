@@ -61,7 +61,8 @@ def compile_cv(system):
         args.extend(["-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG -ffunction-sections -fdata-sections",
                      "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,--gc-sections"])
     if system.startswith("macosx"):
-        args.extend(["-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0", "-DCMAKE_OSX_ARCHITECTURES=arm64"])
+        args.extend(["-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0", "-DCMAKE_OSX_ARCHITECTURES=arm64",
+                     "-DBUILD_ZLIB=OFF"])
     subprocess.run(["cmake", "-S", str(src), "-B", str(dest), *generator, *args], check=True)
     subprocess.run(["cmake", "--build", str(dest), "--config", "Release", "--target", "opencv_python3",
                     "--parallel", str(min(4, os.cpu_count() or 1))], check=True)

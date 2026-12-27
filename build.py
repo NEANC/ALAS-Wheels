@@ -37,10 +37,9 @@ def check_arch(data, platform):
     if platform.startswith("linux_"):
         machine = {"linux_x86_64": b"\x3e\x00", "linux_aarch64": b"\xb7\x00"}[platform]
         ok = data[:4] == b"\x7fELF" and data[18:20] == machine
-    elif platform.startswith("win_"):
+    elif platform == "win_amd64":
         offset = int.from_bytes(data[60:64], "little")
-        machine = {"win_amd64": b"\x64\x86", "win_arm64": b"\x64\xaa"}[platform]
-        ok = data[:2] == b"MZ" and data[offset:offset + 6] == b"PE\0\0" + machine
+        ok = data[:2] == b"MZ" and data[offset:offset + 6] == b"PE\0\0\x64\x86"
     else:
         ok = platform == "macosx_14_0_arm64" and data[:8] == b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"
     if not ok:
