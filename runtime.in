@@ -1,3 +1,5 @@
+# uiautomator2 间接依赖 lxml。ARM64 的 Python 3.8 缺少最新版本的预编译包。
+--only-binary lxml
 numpy==1.26.4 ; python_version == "3.12"
 numpy==1.23.5 ; python_version == "3.8"
 scipy==1.12.0 ; python_version == "3.12"
