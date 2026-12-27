@@ -1,4 +1,4 @@
-name: Linux wheel integration
+name: Check x86-64 CPU support
 on:
   push:
     branches: [codex/container-check]
@@ -6,8 +6,13 @@ permissions:
   actions: read
   contents: read
 jobs:
-  containers:
-    runs-on: ubuntu-latest
+  cpu:
+    runs-on: ubuntu-22.04
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "2"
+      MXNET_CPU_WORKER_NTHREADS: "1"
+      OPENBLAS_VERBOSE: "2"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,56 +23,22 @@ jobs:
           github-token: ${{ github.token }}
           name: wheels-linux_x86_64
           path: wheels
-      - name: Run container checks
-        run: |
-          set -euo pipefail
-          python -c "import tarfile,build;tarfile.open(build.fetch(build.CACHE,build.SOURCES['alas'])).extractall('.cache',filter='data')"
-          root=$(realpath .cache/AzurLaneAutoScript-*)
-          cp "$root/config/deploy.template-linux.yaml" "$root/config/deploy.yaml"
-          sed -i -E 's/(AutoUpdate|EnableReload|AutoConnect|InstallDependencies): true/\1: false/;s/AutoRestartTime: .*/AutoRestartTime: null/;s/CheckUpdateInterval: .*/CheckUpdateInterval: 0/' "$root/config/deploy.yaml"
-          for runtime in slim alpine; do
-            name=alas-$runtime
-            docker build --build-arg RUNTIME=$runtime -t "$name" -f ci/Containerfile .
-            docker image inspect --format '{{.Size}}' "$name"
-            docker run -d --name "$name" -p 127.0.0.1:22267:22267 -v "$root:/app" "$name" python gui.py --host 0.0.0.0 --port 22267
-            trap 'docker logs --tail=60 "$name"' ERR
-            curl -fsS -o /dev/null --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:22267/
-            docker exec "$name" uv pip check
-            docker exec "$name" adb version
-            docker exec -i "$name" python - < ci/verify.py
-            docker exec "$name" python -c 'import pathlib;print("venv bytes",sum(p.stat().st_size for p in pathlib.Path("/opt/venv").rglob("*") if p.is_file() and not p.is_symlink()))'
-            docker exec -i "$name" python - < replay.py 2>&1 | grep -E '^(images|digits|gif|frames|Traceback|ValueError)'
-            docker stop -t 5 "$name" >/dev/null
-            docker export "$name" | gzip -6 | wc -c
-            docker rm "$name"
-          done
-  control:
-    runs-on: ubuntu-22.04-arm
-    env:
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "2"
-      MXNET_CPU_WORKER_NTHREADS: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52109772258
-          github-token: ${{ github.token }}
-          name: wheels-linux_aarch64
-          path: wheels
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false
-      - name: Compare official and self-built OpenCV
+      - name: Check generic x86 CPU and AVX2
         run: |
           set -eu
+          lscpu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user
           uv venv --python 3.12
           source .venv/bin/activate
           uv pip install -r runtime.in wheels/*.whl
-          python smoke.py
-          (cd .cache/AzurLaneAutoScript-* && python - < ../../ci/control.py)
-          uv pip uninstall opencv-python-headless
-          uv pip install opencv-python-headless==4.11.0.86
-          (cd .cache/AzurLaneAutoScript-* && python - < ../../ci/control.py)
+          python -c "from smoke import extract_alas; extract_alas()"
+          export PYTHONPATH=$PWD/.venv/lib/python3.12/site-packages
+          for cpu in Haswell Nehalem; do
+            echo "testing $cpu"
+            qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "import mxnet as mx; print(mx.nd.dot(mx.nd.ones((128,128)),mx.nd.ones((128,128))).asnumpy()[0,0])"
+            qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "from pathlib import Path; from smoke import verify; verify(next(Path('.cache').resolve().glob('AzurLaneAutoScript-*')))"
+          done
