@@ -44,6 +44,22 @@ Linux 和 macOS 运行 `.venv-alas312/bin/python gui.py`，Windows 运行 `.\.ve
 
 [smoke.py](smoke.py) 检查 ALAS 主模块直接引用的 86 个 OpenCV 接口和五套 OCR 模型的单行、批量识别。[replay.py](replay.py) 比较 4,861 张 PNG、148 个通用 OCR 区域、3 个专用计数区域和 974 个 GIF 模板共 8,762 帧。公开仓库缺少部分 `collection/` 截图，[check_alas.py](check_alas.py) 保留失败与跳过记录，并对异常类型、通过数和总数进行检查。没有使用游戏账号实测。
 
+## Linux x86-64 运行对照
+
+在 [同一台 Xeon Platinum 8370C 运行器](https://github.com/NEANC/ALAS-Wheels/actions/runs/52119034323) 上，按 3.8、3.12、3.12、3.8 的顺序分别启动进程，预热后取七组耗时的中位数，再对同一版本的两轮结果取平均。OpenCV 使用 2 线程，OpenBLAS 和 MXNet CPU worker 各 1 线程。以下数字仅代表这组样本，不能外推到整场游戏或其他机器。
+
+| 场景 | 3.8.20 历史版 | 3.12.16 自编译版 |
+| --- | ---: | ---: |
+| 截图 PNG 解码 | 5.96 ms | 5.99 ms |
+| 280×120 模板匹配 | 1.08 ms | 1.08 ms |
+| 1280×720 模板匹配 | 58.23 ms | 59.27 ms |
+| 固定数字图单行识别 | 9.32 ms | 7.54 ms |
+| 8 张数字图批量识别 | 54.05 ms | 37.28 ms |
+
+五个模型的本地 RPC 识别均通过。两份自编译原生包共约 57.1 MiB，解压后约 161.0 MiB。历史 3.8 两包约为 44.0 和 77.3 MiB。3.8 历史包复用了原始 MXNet 推理库，3.12 从源码构建 MXNet，单看这两个包，3.8 更小。
+
 ## NPU
 
-[ALAS 的设备选择](https://github.com/LmeSzinc/AzurLaneAutoScript/blob/c2905a574e1be21d385e7d92aed2fc98d7dbb3b2/module/ocr/al_ocr.py) 和 [MXNet 1.9.1 上下文](https://mxnet.apache.org/versions/1.9.1/api/python/docs/api/mxnet/context/index.html) 没有 NPU 执行选项。五套模型都包含 GRU 循环网络。若迁移到 [OpenVINO NPU](https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/npu-device.html) 或 [Core ML](https://apple.github.io/coremltools/docs-guides/source/load-and-convert-model.html)，需要另行适配模型和推理路径，并在目标设备上核实算子分配及识别结果。当前安装包使用 CPU。
+[ALAS 的设备选择](https://github.com/LmeSzinc/AzurLaneAutoScript/blob/c2905a574e1be21d385e7d92aed2fc98d7dbb3b2/module/ocr/al_ocr.py) 和 [MXNet 1.9.1 上下文](https://mxnet.apache.org/versions/1.9.1/api/python/docs/api/mxnet/context/index.html) 没有 NPU 执行选项。五套模型均使用单层双向 GRU。实测 MXNet 自带的 ONNX 导出器先在 `Reshape` 的 `-3` 维度上报错。按固定输入形状展开这些维度后，五套推理图全部因导出器不支持双向 GRU 而停止。测试使用 ONNX 1.16.2，未修改原模型。
+
+若迁移到 [OpenVINO NPU](https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/npu-device.html) 或 [Core ML](https://apple.github.io/coremltools/docs-guides/source/load-and-convert-model.html)，需要另行适配模型和推理路径，并在目标设备上核实算子分配及识别结果。当前安装包使用 CPU。
