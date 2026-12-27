@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          run-id: 52112266361
+          run-id: 52118454880
           github-token: ${{ github.token }}
           name: wheels-linux_x86_64
           path: wheels
@@ -42,3 +42,46 @@ jobs:
             qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "import mxnet as mx; print(mx.nd.dot(mx.nd.ones((128,128)),mx.nd.ones((128,128))).asnumpy()[0,0])"
             qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "from pathlib import Path; from smoke import verify; verify(next(Path('.cache').resolve().glob('AzurLaneAutoScript-*')))"
           done
+  compare:
+    runs-on: ubuntu-22.04
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "2"
+      MXNET_CPU_WORKER_NTHREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52118454880
+          github-token: ${{ github.token }}
+          name: wheels-linux_x86_64
+          path: wheels
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Compare CPython 3.8 and 3.12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          lscpu | grep 'Model name'
+          gh release download cp38-alas2 -D legacy
+          (cd legacy && sha256sum -c SHA256SUMS)
+          uv venv --python 3.8 .old
+          uv pip install --python .old legacy/*.whl numpy==1.23.5 pillow==9.5.0 rich==11.2.0 cnocr==1.2.3.1 setuptools==75.3.4
+          uv venv --python 3.12
+          source .venv/bin/activate
+          uv pip install -r runtime.in wheels/*.whl
+          uv pip check
+          python -c "from smoke import extract_alas; extract_alas()"
+          cd .cache/AzurLaneAutoScript-*
+          for env in .old .venv .venv .old; do
+            "$GITHUB_WORKSPACE/$env/bin/python" - < ../../ci/bench.py
+          done
+          python -m module.ocr.rpc --port 22269 > /tmp/rpc.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true; tail /tmp/rpc.log' EXIT
+          sleep 5
+          python - < ../../ci/rpc.py
