@@ -1,0 +1,68 @@
+name: Prepare CPython 3.12 release
+on:
+  workflow_dispatch:
+    inputs:
+      linux_x86_64:
+        description: Validated Linux x86-64 run ID
+        required: true
+      linux_aarch64:
+        description: Validated Linux ARM64 run ID
+        required: true
+      macosx_14_0_arm64:
+        description: Validated macOS ARM64 run ID
+        required: true
+      win_amd64:
+        description: Validated Windows x86-64 run ID
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect tested wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ toJSON(inputs) }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for platform in linux_x86_64 linux_aarch64 macosx_14_0_arm64 win_amd64; do
+            run=$(jq -er --arg p "$platform" '.[$p] | select(test("^[0-9]+$"))' <<< "$RUNS")
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '
+              .path == ".github/workflows/package.yml" and .head_branch == "main" and
+              .event == "workflow_dispatch" and .conclusion == "success"'
+            gh run download "$run" -n "wheels-$platform" -D "$platform"
+            cp "$platform/mxnet-1.9.1+alas2-cp312-cp312-$platform.whl" dist/
+            cp "$platform/opencv_python_headless-4.11.0.86+alas2-cp312-cp312-$platform.whl" dist/
+            echo "- [$platform](https://github.com/$GITHUB_REPOSITORY/actions/runs/$run)" >> runs.md
+          done
+          common=cnocr-1.2.3.1+alas2-py3-none-any.whl
+          cp "linux_x86_64/$common" dist/
+          for platform in linux_aarch64 macosx_14_0_arm64 win_amd64; do
+            cmp "$platform/$common" "dist/$common"
+          done
+          (cd dist && sha256sum *.whl > SHA256SUMS && sha256sum --check SHA256SUMS)
+      - name: Create draft for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cp runtime.in dist/
+          cat > notes.md <<'EOF'
+          适用于 CPython 3.12 的 ALAS CPU 推理包。请下载所在平台的 OpenCV、MXNet 和共用的 CnOCR，再配合 runtime.in 安装。
+
+          Linux 需要 glibc，建议 Ubuntu 22.04、Debian 12 或更新版本。macOS 为 Apple Silicon，系统版本 14 及以上。Windows 为 x86-64。未提供 Windows ARM64、CUDA 或 NPU 后端。
+
+          四个平台均验证了 86 个 OpenCV 接口和五套模型的单行及批量识别。上游公开用例中，缺少本地截图的项目单独记录，详见各平台报告。
+
+          EOF
+          cat runs.md >> notes.md
+          gh release create cp312-alas2 --draft --target "$GITHUB_SHA" --title "ALAS · CPython 3.12 · OpenCV 4.11 + MXNet 1.9.1" --notes-file notes.md dist/*
