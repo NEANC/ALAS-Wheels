@@ -1,7 +1,14 @@
-name: Prepare CPython 3.12 release
+name: Prepare ALAS release
+run-name: Release · CPython ${{ inputs.python }}
 on:
   workflow_dispatch:
     inputs:
+      python:
+        description: CPython version
+        type: choice
+        options: ["3.12", "3.8"]
+        default: "3.12"
+        required: true
       linux_x86_64:
         description: Validated Linux x86-64 run ID
         required: true
@@ -23,6 +30,11 @@ jobs:
   draft:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      PYTHON_VERSION: ${{ inputs.python }}
+      ABI: ${{ inputs.python == '3.8' && 'cp38' || 'cp312' }}
+      CNOCR_TAG: ${{ inputs.python == '3.8' && 'cp38' || 'py3' }}
+      RELEASE_TAG: ${{ inputs.python == '3.8' && 'cp38-alas2-native' || 'cp312-alas2' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,29 +52,29 @@ jobs:
               .path == ".github/workflows/package.yml" and .head_branch == "main" and
               .event == "workflow_dispatch" and .conclusion == "success"'
             gh run download "$run" -n "wheels-$platform" -D "$platform"
-            cp "$platform/mxnet-1.9.1+alas2-cp312-cp312-$platform.whl" dist/
-            cp "$platform/opencv_python_headless-4.11.0.86+alas2-cp312-cp312-$platform.whl" dist/
+            cp "$platform/mxnet-1.9.1+alas2-$ABI-$ABI-$platform.whl" dist/
+            cp "$platform/opencv_python_headless-4.11.0.86+alas2-$ABI-$ABI-$platform.whl" dist/
             echo "- [$platform](https://github.com/$GITHUB_REPOSITORY/actions/runs/$run)" >> runs.md
           done
-          common=cnocr-1.2.3.1+alas2-py3-none-any.whl
+          common=cnocr-1.2.3.1+alas2-$CNOCR_TAG-none-any.whl
           cp "linux_x86_64/$common" dist/
           for platform in linux_aarch64 macosx_14_0_arm64 win_amd64; do
             cmp "$platform/$common" "dist/$common"
           done
-          (cd dist && sha256sum *.whl > SHA256SUMS && sha256sum --check SHA256SUMS)
+          cp runtime.in dist/
+          (cd dist && sha256sum *.whl runtime.in > SHA256SUMS && sha256sum --check SHA256SUMS)
       - name: Create draft for verification
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          cp runtime.in dist/
-          cat > notes.md <<'EOF'
-          适用于 CPython 3.12 的 ALAS CPU 推理包。请下载所在平台的 OpenCV、MXNet 和共用的 CnOCR，再配合 runtime.in 安装。
+          cat > notes.md <<EOF
+          适用于 CPython $PYTHON_VERSION 的 ALAS CPU 推理包。请下载同一平台的 OpenCV、MXNet 和本页的 CnOCR，再配合 runtime.in [用 uv 安装](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md#安装)。
 
           Linux 需要 glibc，建议 Ubuntu 22.04、Debian 12 或更新版本。macOS 为 Apple Silicon，系统版本 14 及以上。Windows 为 x86-64。未提供 Windows ARM64、CUDA 或 NPU 后端。
 
-          四个平台均验证了 86 个 OpenCV 接口和五套模型的单行及批量识别。上游公开用例中，缺少本地截图的项目单独记录，详见各平台报告。
+          四个平台均检查了 86 个 OpenCV 接口和五套模型的单行及批量识别。上游用例中，缺少本地截图的项目单独记录。未做游戏账号实测。
 
           EOF
           cat runs.md >> notes.md
-          gh release create cp312-alas2 --draft --target "$GITHUB_SHA" --title "ALAS · CPython 3.12 · OpenCV 4.11 + MXNet 1.9.1" --notes-file notes.md dist/*
+          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "ALAS · CPython $PYTHON_VERSION · OpenCV 4.11 + MXNet 1.9.1" --notes-file notes.md dist/*
