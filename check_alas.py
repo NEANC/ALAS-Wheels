@@ -33,7 +33,7 @@ def main():
     zerorpc.Client(timeout=5).close()
     av.CodecContext.create("h264", "r")
     app = CACHE / ("AzurLaneAutoScript-" + SOURCES["alas"]["url"].split("/")[-1])
-    report = Path("suite.xml").resolve()
+    report = Path.cwd() / "suite.xml"
     with Path("pytest.log").open("wb") as log:
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", "--tb=short",
                                  "--junitxml=" + str(report), "tests"], cwd=app,
