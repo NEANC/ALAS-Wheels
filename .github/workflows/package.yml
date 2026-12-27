@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(inputs.target == 'all' && '["linux_x86_64","linux_aarch64","win_amd64","macosx_14_0_arm64"]' || format('["{0}"]', inputs.target)) }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-22.04","linux_aarch64":"ubuntu-22.04-arm","win_amd64":"windows-2022","macosx_14_0_arm64":"macos-15"}')[matrix.target] }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-22.04","linux_aarch64":"ubuntu-22.04-arm","win_amd64":"windows-2022","macosx_14_0_arm64":"macos-26"}')[matrix.target] }}
     timeout-minutes: 30
     env:
       PYTHON_VERSION: ${{ inputs.opencv38_run && '3.8' || '3.12' }}
