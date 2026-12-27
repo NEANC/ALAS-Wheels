@@ -17,8 +17,9 @@ def compare(name, results):
     """比较路径、每张图的输出、每段动画的帧数和匹配结果。"""
     digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()
     print(name, len(results), digest, flush=True)
-    if digest != BASELINE[name]:
-        raise ValueError("ALAS 3.8 baseline mismatch: " + name)
+    if digest != BASELINE[name] and name == "digits":
+        print("OCR results", json.dumps(results, sort_keys=True), flush=True)
+    return digest == BASELINE[name]
 
 
 def main():
@@ -38,8 +39,7 @@ def main():
                 model = Ocr(box, lang="azur_lane_jp" if path.parts[1] == "jp" else "azur_lane")
                 model.SHOW_LOG = False
                 digits[path.as_posix()] = model.ocr(frame)
-    compare("images", images)
-    compare("digits", digits)
+    checks = {"images": compare("images", images), "digits": compare("digits", digits)}
     for path in sorted(Path("assets").rglob("*.gif")):
         template = Template(path.as_posix())
         frames = template.image
@@ -48,8 +48,10 @@ def main():
             digest.update(frame.tobytes())
         gifs[path.as_posix()] = [len(frames), digest.hexdigest(), bool(template.match(frames[0]))]
         template._image = None
-    compare("gif", gifs)
+    checks["gif"] = compare("gif", gifs)
     print("frames", sum(item[0] for item in gifs.values()))
+    if not all(checks.values()):
+        raise ValueError("ALAS 3.8 baseline mismatch: " + str(checks))
 
 
 if __name__ == "__main__":
