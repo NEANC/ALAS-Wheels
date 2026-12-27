@@ -18,6 +18,16 @@ CACHE = Path(".cache")
 DIST = Path("dist")
 
 
+def python_abi(version=sys.version_info[:2]):
+    """仅允许生成 CPython 3.8 和 3.12 的 ABI 标签。"""
+    if sys.implementation.name != "cpython" or version not in ((3, 8), (3, 12)):
+        raise ValueError("CPython 3.8 or 3.12 required")
+    return "cp3" + str(version[1])
+
+
+NUMPY = "numpy==1.23.5" if sys.version_info[:2] == (3, 8) else "numpy==1.26.4"
+
+
 def fetch(folder, spec):
     """先核对锁定的 SHA-256，再使用已有缓存或写入新文件。"""
     path = folder / spec["url"].split("/")[-1]
@@ -57,7 +67,9 @@ def check_arch(data, platform):
 
 def write_wheel(folder, name, version, platform, files):
     """固定 ZIP 属性及条目顺序，按实际文件重新生成 WHEEL 和 RECORD。"""
-    tag = "py3-none-any" if platform == "any" else "cp312-cp312-" + platform
+    abi = python_abi()
+    pure = "cp38-none-any" if abi == "cp38" else "py3-none-any"
+    tag = pure if platform == "any" else f"{abi}-{abi}-{platform}"
     stem = f"{name}-{version}+alas2"
     info = stem + ".dist-info/"
     files[info + "WHEEL"] = (
@@ -85,7 +97,7 @@ def metadata(name, version, summary, dependencies):
     """声明针对 ALAS 验证的版本和依赖，保留原项目署名和许可文件。"""
     info = f"{name}-{version}+alas2.dist-info/"
     fields = ["Metadata-Version: 2.1", "Name: " + name, f"Version: {version}+alas2",
-              "Summary: " + summary, "Requires-Python: ==3.12.*"]
+              "Summary: " + summary, f"Requires-Python: ==3.{sys.version_info.minor}.*"]
     fields.extend("Requires-Dist: " + dep for dep in dependencies)
     return info, {info + "METADATA": ("\n".join(fields) + "\n\n").encode()}
 
@@ -118,7 +130,7 @@ def cv_licenses(platform):
 def mxnet(platform, module, licenses):
     """用同一份 Apache 源码提供 Python 绑定，导入时动态注册本机构建的算子。"""
     info, files = metadata("mxnet", "1.9.1", "Apache MXNet CPU with OpenBLAS for ALAS",
-                           ["numpy==1.26.4", "packaging>=20.9", "requests>=2.20,<3", "graphviz>=0.8.1,<0.9"])
+                           [NUMPY, "packaging>=20.9", "requests>=2.20,<3", "graphviz>=0.8.1,<0.9"])
     binary = module.read_bytes()
     check_arch(binary, platform)
     files["mxnet/" + module.name] = binary
@@ -128,7 +140,7 @@ def mxnet(platform, module, licenses):
                 continue
             name = member.name.partition("/")[2]
             if name.startswith("python/mxnet/") and name.endswith(".py"):
-                files[name.removeprefix("python/")] = compat(t.extractfile(member).read())
+                files[name[len("python/"):]] = compat(t.extractfile(member).read())
             if name in ("LICENSE", "NOTICE") or name.startswith("licenses/"):
                 files[info + name] = t.extractfile(member).read()
     files[info + "licenses/swordfeng/LICENSE"] = fetch(CACHE / "swordfeng", SOURCES["swordlicense"]).read_bytes()
@@ -145,7 +157,7 @@ def mxnet(platform, module, licenses):
 def opencv(platform, module, licenses):
     """添加本平台从源码构建的唯一 cv2 扩展。"""
     name = "opencv_python_headless"
-    info, files = metadata(name, "4.11.0.86", "Headless OpenCV for ALAS", ["numpy==1.26.4"])
+    info, files = metadata(name, "4.11.0.86", "Headless OpenCV for ALAS", [NUMPY])
     binary = module.read_bytes()
     check_arch(binary, platform)
     files[module.name] = binary
@@ -157,7 +169,7 @@ def cnocr():
     """保留原始 CnOCR 代码和许可证，只声明运行 ALAS 的推理依赖。"""
     info, files = metadata("cnocr", "1.2.3.1", "CnOCR inference for ALAS (updated dependencies)",
                            ["mxnet==1.9.1+alas2", "opencv-python-headless==4.11.0.86+alas2",
-                            "numpy==1.26.4", "pillow>=10"])
+                            NUMPY, "pillow>=10"])
     with zipfile.ZipFile(fetch(CACHE, SOURCES["cnocr"])) as z:
         files[info + "LICENSE"] = z.read("cnocr-1.2.3.1.dist-info/LICENSE")
         files.update({n: z.read(n) for n in z.namelist() if n.startswith("cnocr/") and not n.endswith("/")})
@@ -166,12 +178,11 @@ def cnocr():
 
 def main():
     """打包当前架构的两份独立原生库和共用的 CnOCR。"""
-    if sys.version_info[:2] != (3, 12):
-        raise SystemExit("CPython 3.12 required")
     from compile_cv import target
     platform = target()
     native = Path("native")
-    cv, = native.glob("cv2*.pyd" if sys.platform == "win32" else "cv2*.so")
+    cv_dir = Path("opencv38") if python_abi() == "cp38" else native
+    cv, = cv_dir.glob("cv2*.pyd" if sys.platform == "win32" else "cv2*.so")
     mx, = native.glob("libmxnet.*")
     licenses = cv_licenses(platform)
     wheels = [mxnet(platform, mx, licenses), opencv(platform, cv, licenses), cnocr()]

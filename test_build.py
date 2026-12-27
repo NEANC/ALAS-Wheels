@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import tarfile
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -16,6 +17,9 @@ import compile_cv
 
 
 class WheelTests(unittest.TestCase):
+    native = "cp38-cp38" if sys.version_info[:2] == (3, 8) else "cp312-cp312"
+    pure = "cp38-none-any" if sys.version_info[:2] == (3, 8) else "py3-none-any"
+
     def test_record_and_version(self):
         """变更元数据和原生文件后，所有 RECORD 摘要必须仍然准确。"""
         with tempfile.TemporaryDirectory() as tmp:
@@ -23,10 +27,10 @@ class WheelTests(unittest.TestCase):
                 Path(tmp), "mxnet", "1.9.1", "win_amd64",
                 {"mxnet/libmxnet.dll": b"payload", "mxnet-1.9.1+alas2.dist-info/METADATA": b"Version: 1.9.1+alas2\n"},
             )
-            self.assertEqual(path.name, "mxnet-1.9.1+alas2-cp312-cp312-win_amd64.whl")
+            self.assertEqual(path.name, f"mxnet-1.9.1+alas2-{self.native}-win_amd64.whl")
             with zipfile.ZipFile(path) as z:
                 info = "mxnet-1.9.1+alas2.dist-info/"
-                self.assertIn(b"Tag: cp312-cp312-win_amd64\n", z.read(info + "WHEEL"))
+                self.assertIn(f"Tag: {self.native}-win_amd64\n".encode(), z.read(info + "WHEEL"))
                 rows = list(csv.reader(io.StringIO(z.read(info + "RECORD").decode())))
                 self.assertCountEqual(z.namelist(), [r[0] for r in rows])
                 self.assertEqual(rows[-1], [info + "RECORD", "", ""])
@@ -61,11 +65,13 @@ class WheelTests(unittest.TestCase):
                 z.writestr("cnocr-1.2.3.1.dist-info/METADATA", b"Name: cnocr\r\nVersion: 1.2.3.1\r\n")
             with patch("build.DIST", Path(tmp)), patch("build.fetch", return_value=path):
                 wheel = build.cnocr()
-            self.assertTrue(wheel.name.endswith("-py3-none-any.whl"))
+            self.assertTrue(wheel.name.endswith(f"-{self.pure}.whl"))
             with zipfile.ZipFile(wheel) as z:
                 info = "cnocr-1.2.3.1+alas2.dist-info/"
                 self.assertIn(b"Root-Is-Purelib: true", z.read(info + "WHEEL"))
                 self.assertIn(b"Requires-Dist: mxnet==1.9.1+alas2", z.read(info + "METADATA"))
+                expected = f"Requires-Python: ==3.{sys.version_info.minor}.*"
+                self.assertIn(expected.encode(), z.read(info + "METADATA"))
                 self.assertEqual(z.read(info + "LICENSE"), b"license")
 
     def test_mx_compat(self):
@@ -139,6 +145,7 @@ class WheelTests(unittest.TestCase):
 
     def test_target_abi(self):
         """仅接受两个指定的 CPython 版本，避免错标原生模块。"""
+        self.assertTrue(compile_cv.ROOT.is_absolute())
         self.assertEqual(compile_cv.python_abi((3, 8)), "cp38")
         self.assertEqual(compile_cv.python_abi((3, 12)), "cp312")
         with self.assertRaises(ValueError):

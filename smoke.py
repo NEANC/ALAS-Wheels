@@ -70,7 +70,7 @@ def verify(alaroot):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions")
-    assert sys.version_info[:2] == (3, 12)
+    assert sys.version_info[:2] in ((3, 8), (3, 12))
     assert cv2.__version__ == "4.11.0"
     for package in ("mxnet", "opencv-python-headless", "cnocr"):
         print(package, version(package))

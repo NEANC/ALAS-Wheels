@@ -57,6 +57,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.python == '3.8' && 'opencv38' || 'native' }}-${{ matrix.target }}
-          path: native/
+          path: ${{ inputs.python == '3.8' && 'opencv38/' || 'native/' }}
           if-no-files-found: error
           retention-days: 14

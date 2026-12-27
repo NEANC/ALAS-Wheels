@@ -7,18 +7,11 @@ import sysconfig
 import tarfile
 from pathlib import Path
 
-from build import CACHE, SOURCES, fetch
+from build import CACHE, SOURCES, fetch, python_abi
 
-ROOT = CACHE.resolve()
+ROOT = Path.cwd() / CACHE
 PREFIX = ROOT / "prefix"
 JOBS = str(min(4, os.cpu_count() or 1))
-
-
-def python_abi(version=sys.version_info[:2]):
-    """仅允许生成 CPython 3.8 和 3.12 的 ABI 标签。"""
-    if sys.implementation.name != "cpython" or version not in ((3, 8), (3, 12)):
-        raise ValueError("CPython 3.8 or 3.12 required")
-    return "cp3" + str(version[1])
 
 
 def target():
@@ -154,7 +147,7 @@ def main():
     if abi == "cp312":
         compile_blas(system)
         modules.append(compile_mxnet())
-    out = Path("native")
+    out = Path("opencv38" if abi == "cp38" else "native")
     out.mkdir(exist_ok=True)
     for module in modules:
         if sys.platform == "linux":
