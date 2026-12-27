@@ -1,6 +1,5 @@
-# Python 3.8 的 Linux ARM64 使用预编译包。macOS 的 lxml 5.1.0 通用包缺少 EXSLT 符号。
-lxml==5.4.0 ; python_version == "3.8" and sys_platform == "linux" and platform_machine == "aarch64"
-lxml==6.2.1 ; python_version == "3.8" and sys_platform == "darwin"
+# 3.8 的 ARM64 环境共用同一版 lxml。Linux 有现成 wheel，macOS 从兼容 3.8 的源码编译。
+lxml==5.4.0 ; python_version == "3.8" and (platform_machine == "aarch64" or platform_machine == "arm64")
 --only-binary gevent
 numpy==1.26.4 ; python_version == "3.12"
 numpy==1.23.5 ; python_version == "3.8"

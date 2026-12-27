@@ -22,7 +22,9 @@ Linux 在 Ubuntu 22.04 原生构建，建议使用 Ubuntu 22.04 或 Debian 12 �
 
 ## 安装
 
-把同一个发布页的三个 wheel 和 `runtime.in` 放在 ALAS 源码根目录下的 `wheels` 文件夹。在 ALAS 根目录执行以下命令。使用新的虚拟环境，保留原环境以便回退。安装 3.8 兼容版时，将 `3.12` 换成 `3.8`，并将环境名全部换成 `.venv-alas38`。Linux ARM64 上的部分间接依赖可能需要本机 C 编译工具。
+把同一个发布页的三个 wheel 和 `runtime.in` 放在 ALAS 源码根目录下的 `wheels` 文件夹。在 ALAS 根目录执行以下命令。使用新的虚拟环境，保留原环境以便回退。
+
+安装 3.8 兼容版时，将 `3.12` 换成 `3.8`，并将环境名全部换成 `.venv-alas38`。macOS 的 3.8 环境需要 Xcode 命令行工具来编译 lxml 和 PyYAML。Linux ARM64 的部分依赖可能需要本机 C 编译工具。
 
 ```bash
 uv venv --python 3.12 .venv-alas312
