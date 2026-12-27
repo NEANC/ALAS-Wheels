@@ -8,7 +8,7 @@ from PIL import Image
 
 BASELINE = {
     "images": "7eea946ae3256ec4518a06069b3d90ea9c994a0df471ba148f7bace5516f07ce",
-    "digits": "e900f010dabdf6e524334d5c519f3231bee0d243b7d2ea66352b0159d6caf9a3",
+    "digits": "d096aed35c6d2ce3d375d489803c54e8e1c003def8a6e9c51712baf397adde32",
     "gif": "186b04d3c41690f1ca2d04a925dad8ce20846004ef5ae1959d9afc1a369af12d",
 }
 
@@ -29,11 +29,26 @@ def main():
     from module.device.method.adb import Adb
     from module.ocr.ocr import Ocr
 
+    from module.dorm.dorm import OCR_FILL
+    from module.raid.raid import raid_ocr
+
+    # 这三个区域需要游戏对应的颜色过滤、图标裁剪和数字白名单。
+    counters = {
+        "assets/cn/dorm/OCR_DORM_FILL.png": (OCR_FILL, (0, 40000, 40000)),
+        "assets/cn/raid/GORIZIA_OCR_REMAIN_HARD.png": (raid_ocr("raid_20230629", "hard"), (15, 0, 15)),
+        "assets/cn/raid/HUANCHANG_OCR_REMAIN_EX.png": (raid_ocr("raid_20240130", "ex"), 0),
+    }
     images, digits, gifs = {}, {}, {}
     for path in sorted(Path("assets").rglob("*.png")):
         frame = Adb._Adb__load_screenshot(path.read_bytes(), 0)
         images[path.as_posix()] = hashlib.sha256(frame.tobytes()).hexdigest()
-        if "ocr_" in path.name.lower() or "_ocr" in path.name.lower():
+        if path.as_posix() in counters:
+            counter, expected = counters[path.as_posix()]
+            result = counter.ocr(frame)
+            print("counter", path.name, result)
+            if result != expected:
+                raise ValueError((path, result, expected))
+        elif "ocr_" in path.name.lower() or "_ocr" in path.name.lower():
             box = Image.fromarray(frame).getbbox()
             if box:
                 model = Ocr(box, lang="azur_lane_jp" if path.parts[1] == "jp" else "azur_lane")

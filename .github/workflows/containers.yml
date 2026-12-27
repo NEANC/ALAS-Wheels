@@ -1,4 +1,4 @@
-name: Check x86-64 CPU support
+name: Linux wheel integration
 on:
   push:
     branches: [codex/container-check]
@@ -6,13 +6,8 @@ permissions:
   actions: read
   contents: read
 jobs:
-  cpu:
-    runs-on: ubuntu-22.04
-    env:
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "2"
-      MXNET_CPU_WORKER_NTHREADS: "1"
-      OPENBLAS_VERBOSE: "2"
+  containers:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,65 +18,28 @@ jobs:
           github-token: ${{ github.token }}
           name: wheels-linux_x86_64
           path: wheels
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - name: Check generic x86 CPU and AVX2
+      - name: Run container checks
         run: |
-          set -eu
-          lscpu
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user
-          uv venv --python 3.12
-          source .venv/bin/activate
-          uv pip install -r runtime.in wheels/*.whl
-          python -c "from smoke import extract_alas; extract_alas()"
-          export PYTHONPATH=$PWD/.venv/lib/python3.12/site-packages
-          for cpu in Haswell Nehalem; do
-            echo "testing $cpu"
-            qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "import mxnet as mx; print(mx.nd.dot(mx.nd.ones((128,128)),mx.nd.ones((128,128))).asnumpy()[0,0])"
-            qemu-x86_64 -cpu "$cpu" "$PWD/.venv/bin/python" -c "from pathlib import Path; from smoke import verify; verify(next(Path('.cache').resolve().glob('AzurLaneAutoScript-*')))"
+          set -euo pipefail
+          python -c "import tarfile,build;tarfile.open(build.fetch(build.CACHE,build.SOURCES['alas'])).extractall('.cache',filter='data')"
+          root=$(realpath .cache/AzurLaneAutoScript-*)
+          cp "$root/config/deploy.template-linux.yaml" "$root/config/deploy.yaml"
+          sed -i -E 's/(AutoUpdate|EnableReload|AutoConnect|InstallDependencies): true/\1: false/;s/AutoRestartTime: .*/AutoRestartTime: null/;s/CheckUpdateInterval: .*/CheckUpdateInterval: 0/' "$root/config/deploy.yaml"
+          for runtime in slim alpine; do
+            name=alas-$runtime
+            docker build --build-arg RUNTIME=$runtime -t "$name" -f ci/Containerfile .
+            docker image inspect --format '{{.Size}}' "$name"
+            docker run -d --name "$name" -p 127.0.0.1:22267:22267 -v "$root:/app" "$name" python gui.py --host 0.0.0.0 --port 22267
+            trap 'docker logs --tail=60 "$name"' ERR
+            curl -fsS -o /dev/null --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:22267/
+            docker exec "$name" uv pip check
+            docker exec "$name" adb version
+            docker exec -i "$name" python - < ci/verify.py
+            docker exec "$name" python -c 'import pathlib;print("venv bytes",sum(p.stat().st_size for p in pathlib.Path("/opt/venv").rglob("*") if p.is_file() and not p.is_symlink()))'
+            docker exec -i "$name" python - < replay.py 2>&1 | grep -E '^(images|digits|gif|frames|Traceback|ValueError)'
+            docker stop -t 5 "$name" >/dev/null
+            docker export "$name" > "$name.tar"
+            python -c 'import sys,tarfile; print("rootfs bytes",sum(m.size for m in tarfile.open(sys.argv[1]) if m.isfile()))' "$name.tar"
+            gzip -6 -c "$name.tar" | wc -c
+            docker rm "$name"
           done
-  compare:
-    runs-on: ubuntu-22.04
-    env:
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "2"
-      MXNET_CPU_WORKER_NTHREADS: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52118454880
-          github-token: ${{ github.token }}
-          name: wheels-linux_x86_64
-          path: wheels
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - name: Compare CPython 3.8 and 3.12
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          lscpu | grep 'Model name'
-          gh release download cp38-alas2 -D legacy
-          (cd legacy && sha256sum -c SHA256SUMS)
-          uv venv --python 3.8 .old
-          uv pip install --python .old legacy/*.whl numpy==1.23.5 pillow==9.5.0 rich==11.2.0 cnocr==1.2.3.1 setuptools==75.3.4
-          uv venv --python 3.12
-          source .venv/bin/activate
-          uv pip install -r runtime.in wheels/*.whl
-          uv pip check
-          python -c "from smoke import extract_alas; extract_alas()"
-          cd .cache/AzurLaneAutoScript-*
-          for env in .old .venv .venv .old; do
-            "$GITHUB_WORKSPACE/$env/bin/python" - < ../../ci/bench.py
-          done
-          python -m module.ocr.rpc --port 22269 > /tmp/rpc.log 2>&1 &
-          server=$!
-          trap 'kill "$server" || true; tail /tmp/rpc.log' EXIT
-          sleep 5
-          python - < ../../ci/rpc.py
