@@ -55,6 +55,7 @@ jobs:
           uv pip install -r runtime.in dist/*.whl
           uv pip check
           python smoke.py
+          (cd .cache/AzurLaneAutoScript-* && python ../../replay.py)
       - name: Test upstream ALAS
         shell: bash
         run: |

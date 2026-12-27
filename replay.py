@@ -1,0 +1,56 @@
+"""在指定的 ALAS 源码中重放素材，核对 CPython 3.8 +alas2 的基准结果。"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+BASELINE = {
+    "images": "7eea946ae3256ec4518a06069b3d90ea9c994a0df471ba148f7bace5516f07ce",
+    "digits": "e900f010dabdf6e524334d5c519f3231bee0d243b7d2ea66352b0159d6caf9a3",
+    "gif": "186b04d3c41690f1ca2d04a925dad8ce20846004ef5ae1959d9afc1a369af12d",
+}
+
+
+def compare(name, results):
+    """比较路径、每张图的输出、每段动画的帧数和匹配结果。"""
+    digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()
+    print(name, len(results), digest, flush=True)
+    if digest != BASELINE[name]:
+        raise ValueError("ALAS 3.8 baseline mismatch: " + name)
+
+
+def main():
+    """从锁定的 ALAS 仓库根目录运行，结果按 POSIX 路径排序。"""
+    sys.path.insert(0, str(Path.cwd()))
+    from module.base.template import Template
+    from module.device.method.adb import Adb
+    from module.ocr.ocr import Ocr
+
+    images, digits, gifs = {}, {}, {}
+    for path in sorted(Path("assets").rglob("*.png")):
+        frame = Adb._Adb__load_screenshot(path.read_bytes(), 0)
+        images[path.as_posix()] = hashlib.sha256(frame.tobytes()).hexdigest()
+        if "ocr_" in path.name.lower() or "_ocr" in path.name.lower():
+            box = Image.fromarray(frame).getbbox()
+            if box:
+                model = Ocr(box, lang="azur_lane_jp" if path.parts[1] == "jp" else "azur_lane")
+                model.SHOW_LOG = False
+                digits[path.as_posix()] = model.ocr(frame)
+    compare("images", images)
+    compare("digits", digits)
+    for path in sorted(Path("assets").rglob("*.gif")):
+        template = Template(path.as_posix())
+        frames = template.image
+        digest = hashlib.sha256()
+        for frame in frames:
+            digest.update(frame.tobytes())
+        gifs[path.as_posix()] = [len(frames), digest.hexdigest(), bool(template.match(frames[0]))]
+        template._image = None
+    compare("gif", gifs)
+    print("frames", sum(item[0] for item in gifs.values()))
+
+
+if __name__ == "__main__":
+    main()
